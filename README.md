@@ -1,3 +1,7 @@
+[日本語](#japanese) | [English](#english)
+
+<a id="japanese"></a>
+
 # 日本語表現学習システム V1
 
 日本語表現を登録し、段階的な間隔で復習するための、個人向けローカル学習システムです。
@@ -178,3 +182,190 @@ V1 では AI / LLM API との連携およびデスクトップアプリ化を対
 
 - V2: デスクトップアプリ化(開発環境を個別に準備せずに利用できる配布形態)
 - V3: 利用者自身の API キーによる AI API 連携(学習コンテンツの生成)
+
+
+---
+
+<a id="english"></a>
+
+# Japanese Expression Learning System V1
+
+A local learning application for personal use for recording Japanese expressions and reviewing them at progressively longer intervals.
+
+## Project Overview
+
+Record Japanese expressions encountered in everyday life, at work, or in films and other video content, then review them through active recall: use only a Chinese example sentence as a prompt to recall the Japanese expression. Based on each review result (correct or incorrect), the system automatically manages the next review date and learning stage.
+
+## Project Goals
+
+- Address the difficulty of tracking review schedules when learned expressions are scattered across notes and other sources.
+- Provide opportunities to check whether you can actively recall Japanese expressions, beyond simply understanding them.
+- Improve learning efficiency by prioritizing expressions with a higher cumulative incorrect answer count.
+- Establish learning functionality that does not depend on generative AI, providing a foundation for future extensions.
+
+## V1 Scope
+
+- Local use by a single user on a Windows PC.
+- Creating, reviewing, searching, editing, and deleting expressions, as well as viewing learning progress.
+- Out of scope: AI / LLM API integration, desktop application packaging, authentication, and multi-user management.
+
+## Key Features
+
+| Screen | Functionality |
+| --- | --- |
+| Home | Displays the number of expressions due for review today and the total number of registered expressions, with navigation to each screen. |
+| New Expression | Creates an entry with four fields: a Chinese example sentence, the Japanese expression to recall, a separate field for expressions and their Chinese meanings, and notes. Expression IDs are assigned automatically. |
+| Review | Presents expressions due for review today one at a time, ordered by cumulative incorrect answer count in descending order. After selecting "Show Answer," the user marks their response as correct or incorrect. |
+| Expression Search | Searches registered expressions by expression ID (exact match) or keyword (partial match). |
+| Edit | Edits the content of an expression selected from the search results without changing its learning progress. |
+| Delete | Deletes an expression after confirmation, from either the Review or Expression Search screen. |
+
+## Learning Stages
+
+Each expression has one of the following learning stages. Each expression can be graded at most once per day.
+
+| Stage | Review Interval | Condition for Advancing to the Next Stage | On an Incorrect Answer |
+| --- | --- | --- | --- |
+| NEW | First review on the day after registration | Moves to DAILY after the first graded review | Moves to DAILY |
+| DAILY | The next day | Advances to WEEKLY after 5 consecutive correct answers | Remains at DAILY and resets the consecutive correct answer count to 0 |
+| WEEKLY | After 7 days | Advances to MONTHLY after 5 consecutive correct answers | Returns to DAILY |
+| MONTHLY | The same date in the following month (or the last day of that month if the date does not exist) | Advances to MASTERED after 5 consecutive correct answers | Returns to DAILY |
+| MASTERED | No further reviews (mastered) | ― | ― |
+
+Expressions that remain unreviewed after their scheduled date are not marked incorrect. They remain due for review on subsequent days.
+
+## Technology Stack
+
+| Category | Technology |
+| --- | --- |
+| Backend | Java 17, Spring Boot, Spring Data JPA |
+| Database | SQLite |
+| Frontend | Vue 3, TypeScript, Vue Router |
+| Frontend Build | Vite |
+| Build Tools | Maven (Maven Wrapper), npm |
+
+## System Architecture
+
+The frontend is served differently during development and when running the packaged application.
+
+```text
+Development:
+  Browser → Vite development server (localhost:5173) ─ proxy /api/** → Spring Boot (127.0.0.1:8080) → SQLite
+
+Packaged application:
+  Browser → Spring Boot (127.0.0.1:8080) ─ Frontend (Vue build output) + REST API (/api/**) → SQLite
+```
+
+- During development, the browser sends frontend and API requests to the Vite development server at `http://localhost:5173/`. Vite proxies `/api/**` requests to Spring Boot at `http://127.0.0.1:8080`. Requests are same-origin from the browser's perspective, so no backend CORS configuration is required for this setup.
+- When running the packaged application, Spring Boot serves both the built frontend and the REST API from the same origin. No Vite server or CORS configuration is required for this setup.
+- The backend listens only on this PC's loopback address (`127.0.0.1`) and cannot be accessed from other PCs.
+
+## Directory Structure
+
+```text
+japanese-learning-system/
+├─ backend/          Backend (Spring Boot)
+│  ├─ src/           Source code and tests
+│  └─ data/          SQLite database storage (excluded from Git)
+├─ frontend/         Frontend (Vue 3 + TypeScript)
+├─ docs/             Design documents (requirements specification, high-level design, and detailed design)
+├─ start-v1.cmd      Startup script for the packaged V1 application
+└─ README.md
+```
+
+For frontend-specific information, see [frontend/README.md](frontend/README.md).
+
+## Prerequisites
+
+- Java 17
+- Node.js (22.18 or later, or 24.12 or later; required only for frontend builds and development)
+
+If Windows PowerShell restricts execution of `npm`, use `npm.cmd` instead.
+
+## Running in Development
+
+Start the backend and frontend development servers separately.
+
+```powershell
+# Backend
+cd backend
+.\mvnw.cmd spring-boot:run
+
+# Frontend (run in a separate terminal)
+cd frontend
+npm.cmd install   # First run only
+npm.cmd run dev
+```
+
+Open `http://localhost:5173/` in your browser.
+
+## Building the Application
+
+Run these steps before first use and whenever the source code is updated.
+
+### 1. Build the Frontend
+
+```powershell
+cd frontend
+npm.cmd install   # First run only
+npm.cmd run build
+```
+
+The build output is written to `frontend/dist/`.
+
+### 2. Package the Backend
+
+```powershell
+cd backend
+.\mvnw.cmd package
+```
+
+- The packaging command runs the backend's automated tests, then creates an executable JAR (`backend/target/japanese-learning-<version>.jar`).
+- The contents of `frontend/dist/` are included in the JAR. Always complete step 1 before running this step.
+- Automated tests use a dedicated SQLite test database and do not affect your existing learning data.
+
+## Running the Packaged V1 Application
+
+Before starting the packaged application, complete the steps in Building the Application above: build the frontend and package the backend.
+
+The development backend (`mvnw.cmd spring-boot:run`) and the packaged application both use port 8080. They cannot run simultaneously, so stop the development backend before starting the packaged application.
+
+### Using start-v1.cmd
+
+Double-click `start-v1.cmd` in the project root, or run it from Command Prompt.
+
+- `start-v1.cmd` launches the application after it has been built and packaged. The script does not build the application.
+- It automatically detects the executable JAR in `backend/target` and launches it with `backend` as the working directory. After a few seconds, it opens `http://localhost:8080/` in the default browser.
+- If the browser opens before the application is ready and the page does not load, wait briefly and refresh.
+- To stop the application, press Ctrl+C in the window that opened, or close the window.
+- If no executable JAR is found, or if multiple executable JARs are found, the script displays a message and exits. If multiple JARs are found, rebuild with `mvnw.cmd clean package`.
+
+### Starting Manually
+
+```powershell
+cd backend
+java -jar target\japanese-learning-0.0.1-SNAPSHOT.jar   # The filename depends on the version
+```
+
+The database path is resolved relative to the `backend` directory, so always launch the application from that directory.
+
+## Data Storage
+
+Learning data is stored in the following SQLite file, which is created automatically on first startup.
+
+```text
+backend/data/japanese_expression_learning.db
+```
+
+This file is excluded from Git. To back up your data, stop the application and copy the file.
+
+## Design Documents
+
+The `docs/` directory contains the requirements specification, high-level design documents (features and screens, database, and API), and detailed design documents. The implementation is based on these documents.
+
+## Future Plans
+
+AI / LLM API integration and desktop application packaging are outside the scope of V1. The following are under consideration for future versions:
+
+- V2: Desktop application packaging, providing a distribution format that does not require users to set up a development environment separately.
+- V3: AI API integration using the user's own API key to generate learning content.
